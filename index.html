@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ur" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Password Strength Checker — پاس ورڈ کی مضبوطی جانچیں</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, "Segoe UI", Tahoma, Arial, sans-serif; background:#0f172a; color:#e2e8f0; line-height:1.7; }
+  .wrap { max-width:760px; margin:0 auto; padding:24px 16px 48px; }
+  header { text-align:center; padding:20px 0 8px; }
+  h1 { margin:0 0 6px; font-size:1.9rem; }
+  .sub { color:#94a3b8; margin:0; }
+  .card { background:#1e293b; border:1px solid #334155; border-radius:14px; padding:20px; margin-top:18px; }
+  .pwrow { display:flex; gap:8px; }
+  input[type="password"], input[type="text"] { flex:1; padding:12px; border-radius:10px; border:1px solid #475569; background:#0f172a; color:#f1f5f9; font-size:1.05rem; font-family:inherit; min-width:0; }
+  button { cursor:pointer; border:0; border-radius:10px; padding:11px 18px; font-size:1rem; font-family:inherit; font-weight:600; background:#334155; color:#e2e8f0; }
+  button:hover { background:#3f5170; }
+  .langbar { display:flex; gap:8px; justify-content:center; margin-top:14px; }
+  .langbar button { padding:7px 18px; }
+  .langbar button.active { background:#2563eb; color:#fff; }
+  .meter { height:16px; background:#0f172a; border-radius:99px; overflow:hidden; margin-top:16px; }
+  .meter-fill { height:100%; width:0; border-radius:99px; transition:width .4s ease, background .4s ease; }
+  .verdict { font-size:1.3rem; font-weight:800; margin:12px 0 0; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-top:14px; }
+  .stat { background:#0f172a; border:1px solid #334155; border-radius:10px; padding:12px; text-align:center; }
+  .stat .v { font-size:1.35rem; font-weight:800; }
+  .stat .k { color:#94a3b8; font-size:.85rem; }
+  ul { margin:8px 0; padding-inline-start:22px; }
+  li { margin:6px 0; }
+  .good { color:#4ade80; } .bad { color:#f87171; } .mid { color:#fbbf24; }
+  .privacy { background:#052e16; border:1px solid #166534; color:#bbf7d0; border-radius:10px; padding:12px 16px; margin-top:18px; font-size:.98rem; }
+  .warnbox { background:#451a03; border:1px solid #92400e; color:#fde68a; border-radius:10px; padding:12px 16px; margin-top:14px; font-size:.95rem; }
+  h2 { margin:0 0 8px; font-size:1.2rem; }
+  footer { text-align:center; color:#64748b; font-size:.88rem; margin-top:26px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="t-title">🔐 پاس ورڈ کی مضبوطی جانچیں</h1>
+    <p class="sub" id="t-sub">پاس ورڈ لکھیں اور فوراً دیکھیں کہ وہ کتنا مضبوط ہے — اور اسے بہتر کیسے بنائیں۔</p>
+    <div class="langbar">
+      <button id="btn-ur" class="active" onclick="setLang('ur')">اردو</button>
+      <button id="btn-en" onclick="setLang('en')">English</button>
+    </div>
+  </header>
+
+  <div class="privacy" id="t-privacy"></div>
+
+  <div class="card">
+    <h2 id="t-enter">پاس ورڈ لکھیں</h2>
+    <div class="pwrow">
+      <input type="password" id="pw" autocomplete="off" autocapitalize="off" spellcheck="false" oninput="runCheck()">
+      <button id="t-toggle" onclick="toggleShow()">دکھائیں</button>
+    </div>
+    <div class="meter"><div class="meter-fill" id="meterFill"></div></div>
+    <p class="verdict" id="verdict"></p>
+    <div class="stats">
+      <div class="stat"><div class="v" id="stScore">–</div><div class="k" id="t-k-score">اسکور / 100</div></div>
+      <div class="stat"><div class="v" id="stEntropy">–</div><div class="k" id="t-k-entropy">اینٹروپی (bits)</div></div>
+      <div class="stat"><div class="v" id="stCrack">–</div><div class="k" id="t-k-crack">توڑنے کا اندازاً وقت*</div></div>
+      <div class="stat"><div class="v" id="stLen">–</div><div class="k" id="t-k-len">لمبائی (حروف)</div></div>
+    </div>
+    <p style="color:#94a3b8;font-size:.88rem;" id="t-assump"></p>
+  </div>
+
+  <div class="card">
+    <h2 id="t-checks">جانچ کی تفصیل</h2>
+    <ul id="checks"></ul>
+  </div>
+
+  <div class="card">
+    <h2 id="t-tips">مضبوط پاس ورڈ کے اصول</h2>
+    <ul id="tipsList"></ul>
+  </div>
+
+  <div class="warnbox" id="t-limit"></div>
+  <footer id="t-footer"></footer>
+</div>
+
+<script>
+"use strict";
+/* ---------- Common-password list (~200, embedded, illustrative) ---------- */
+var COMMON = ("123456 123456789 12345 12345678 password 1234567 123123 111111 1234567890 1234567891 " +
+"qwerty abc123 football monkey 123qwe dragon master sunshine iloveyou princess " +
+"welcome shadow superman michael ninja mustang password1 password123 admin letmein login " +
+"starwars whatever freedom trustno1 baseball soccer hockey killer george charlie " +
+"andrew joshua daniel jessica pepper 1234 123321 qwerty123 qwertyuiop 1q2w3e4r " +
+"zxcvbnm asdfgh asdf qazwsx 123qweasd passw0rd p@ssw0rd secret computer internet " +
+"samsung pokemon naruto lol123 password1234 654321 7777777 555555 888888 000000 " +
+"112233 121212 123654 159357 456789 789456 147258 258369 963852 741852 " +
+"pakistan karachi lahore islamabad cricket shahid afridi babarazam imrankhan punjab sindh " +
+"allah muhammad ahmed ali hassan hussain fatima ayesha maryam zainab usman " +
+"bilal hamza umar farhan imran khan shahid khan ahsan zafar malik chaudhry " +
+"raja rani king queen prince royal tiger lion eagle falcon wolf " +
+"happy smile lovely sweet heart angel baby honey darling flower rose " +
+"summer winter spring autumn january february march april monday friday sunday " +
+"abcd1234 a1b2c3d4 qwerty1 qwerty12 asdf1234 zxcv1234 pass123 test123 demo1234 " +
+"changeme default guest user123 root123 admin123 administrator welcome1 welcome123 hello123 " +
+"sunshine1 monkey123 dragon123 football1 baseball1 superman1 batman1 spiderman ironman avengers " +
+"charlie1 thomas jordan hunter ranger buster soccer1 hockey1 killer1 george1 " +
+"crazy pepper1 ginger marlboro diamond golden silver copper bronze iron " +
+"abcd12345 abc12345 a123456 123456a 123456789a q123456 p123456 a12345 12345a " +
+"pass1234 pass12345 wordpass mypass mypassword newpassword oldpassword temppass temp123 " +
+"iloveyou1 iloveyou2 loveme lovely1 sweetie cutie pie123 cookie chocolate vanilla strawberry " +
+"arsenal chelsea liverpool madrid barcelona juventus manchester united city realmadrid " +
+"jazzcash easypaisa mobile123 phone123 whatsapp facebook instagram youtube tiktok google123").split(/\s+/);
+
+/* ---------- Analysis engine (pure, testable) ---------- */
+var GUESSES_PER_SEC = 1e10; // stated assumption: offline fast-hash, powerful GPU rig
+
+function analyzePassword(pw) {
+  pw = (pw || "").toString();
+  var checks = []; // {ok: true|false|null, en, ur}
+  function chk(ok, en, ur) { checks.push({ ok: ok, en: en, ur: ur }); }
+
+  var len = pw.length;
+  var hasLower = /[a-z]/.test(pw), hasUpper = /[A-Z]/.test(pw),
+      hasDigit = /[0-9]/.test(pw), hasSymbol = /[^A-Za-z0-9\s]/.test(pw),
+      hasSpace = /\s/.test(pw);
+  var classes = [hasLower, hasUpper, hasDigit, hasSymbol].filter(Boolean).length;
+
+  var pool = (hasLower ? 26 : 0) + (hasUpper ? 26 : 0) + (hasDigit ? 10 : 0) +
+             (hasSymbol ? 33 : 0) + (hasSpace ? 1 : 0);
+  var entropy = pool > 0 && len > 0 ? len * Math.log2(pool) : 0;
+
+  // --- pattern detection ---
+  var lower = pw.toLowerCase();
+  var isCommon = COMMON.indexOf(lower) !== -1;
+  // common word + trailing digits/symbol, e.g. ahmed2024, password1
+  var stripped = lower.replace(/[^a-z]/g, "");
+  var commonBase = !isCommon && stripped.length >= 4 && COMMON.indexOf(stripped) !== -1;
+
+  var hasSequence = false;
+  for (var i = 0; i + 2 < len; i++) {
+    var a = pw.charCodeAt(i), b = pw.charCodeAt(i + 1), c = pw.charCodeAt(i + 2);
+    if ((b === a + 1 && c === b + 1) || (b === a - 1 && c === b - 1)) { hasSequence = true; break; }
+  }
+  var hasRepeat = /(.)\1\1/.test(pw) || /^(.{2,})\1+$/.test(pw);
+  var kbRows = ["qwertyuiop", "asdfghjkl", "zxcvbnm", "1234567890"];
+  var hasKeyboard = kbRows.some(function (row) {
+    for (var j = 0; j + 3 < row.length; j++) {
+      var frag = row.substr(j, 4);
+      if (lower.indexOf(frag) !== -1 || lower.indexOf(frag.split("").reverse().join("")) !== -1) return true;
+    }
+    return false;
+  });
+  var hasDate = /(19|20)\d{2}/.test(pw) || /\b\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}\b/.test(pw) ||
+                /^(0?[1-9]|[12]\d|3[01])(0?[1-9]|1[0-2])(19|20)\d{2}$/.test(pw.replace(/\D/g, ""));
+
+  // --- entropy penalties (rough, explained in UI as an estimate) ---
+  var penalty = 0;
+  if (isCommon) penalty = entropy - 8;                 // known list: cracked almost instantly
+  else {
+    if (commonBase) penalty += 18;
+    if (hasSequence) penalty += 10;
+    if (hasRepeat) penalty += 14;
+    var uniqueChars = new Set(pw.split("")).size;
+    if (len >= 6 && uniqueChars <= 3) penalty += 15;
+    else if (len >= 8 && uniqueChars <= 4) penalty += 8;
+    if (hasKeyboard) penalty += 12;
+    if (hasDate) penalty += 10;
+    if (classes === 1 && len < 12) penalty += 6;
+  }
+  var effEntropy = Math.max(0, Math.round((entropy - penalty) * 10) / 10);
+
+  // --- crack time: average half the search space at stated rate ---
+  var seconds = effEntropy <= 0 ? 0 : Math.pow(2, effEntropy - 1) / GUESSES_PER_SEC;
+
+  // --- score 0-100 from effective entropy ---
+  var score = Math.max(0, Math.min(100, Math.round((effEntropy - 10) * 1.4)));
+  if (isCommon) score = Math.min(score, 5);
+  if (len > 0 && len < 6) score = Math.min(score, 15);
+  var level = score >= 80 ? "excellent" : score >= 60 ? "strong" :
+              score >= 40 ? "fair" : score >= 20 ? "weak" : "veryweak";
+
+  // --- human-readable checks ---
+  if (len === 0) return { score: 0, level: "empty", entropy: 0, seconds: 0, checks: [], isCommon: false, length: 0 };
+
+  chk(len >= 12, "Length " + len + " characters" + (len >= 12 ? " — good (12+ recommended)." : " — too short; use at least 12."),
+                 "لمبائی " + len + " حروف" + (len >= 12 ? " — اچھی ہے (12 یا زیادہ بہتر)۔" : " — بہت چھوٹا ہے؛ کم از کم 12 حروف رکھیں۔"));
+  chk(classes >= 3, classes + " character types used (lower/upper/digits/symbols)" + (classes >= 3 ? " — good variety." : " — mix more types."),
+                    classes + " قسم کے حروف استعمال ہوئے (چھوٹے/بڑے/ہندسے/علامات)" + (classes >= 3 ? " — اچھی variety ہے۔" : " — مزید اقسام ملائیں۔"));
+  if (isCommon) chk(false, "This is a well-known common password — attackers try it first. Change it now.",
+                           "یہ مشہور عام پاس ورڈ ہے — حملہ آور سب سے پہلے یہی آزماتے ہیں۔ فوراً بدلیں۔");
+  else if (commonBase) chk(false, "Built on a common word/name — easy to guess with small variations.",
+                                  "کسی عام لفظ/نام پر مبنی ہے — معمولی تبدیلی سے اندازہ لگایا جا سکتا ہے۔");
+  else chk(true, "Not in the built-in common-password list (~200 entries checked).",
+                 "اندر موجود عام پاس ورڈز کی فہرست (~200) میں نہیں ہے۔");
+  chk(!hasSequence, hasSequence ? "Contains a sequence (abc / 123 / 321) — predictable." : "No simple sequences (abc / 123).",
+                    hasSequence ? "اس میں ترتیب ہے (abc / 123 / 321) — اندازہ آسان ہے۔" : "کوئی سادہ ترتیب (abc / 123) نہیں۔");
+  chk(!hasRepeat, hasRepeat ? "Repeated characters/pattern (aaa, abcabc) weaken it." : "No heavy repetition.",
+                  hasRepeat ? "دہرائے گئے حروف/پیٹرن (aaa، abcabc) اسے کمزور کرتے ہیں۔" : "زیادہ دہراؤ نہیں ہے۔");
+  chk(!hasKeyboard, hasKeyboard ? "Keyboard walk detected (qwerty / asdf) — very predictable." : "No keyboard walk (qwerty / asdf).",
+                    hasKeyboard ? "کی بورڈ کی ترتیب ملی (qwerty / asdf) — بہت آسان اندازہ۔" : "کی بورڈ کی ترتیب (qwerty / asdf) نہیں۔");
+  chk(!hasDate, hasDate ? "Contains a year/date — birthdays and years are guessed early." : "No obvious year/date.",
+                hasDate ? "اس میں سال/تاریخ ہے — پیدائش کے سال جلدی آزمائے جاتے ہیں۔" : "کوئی واضح سال/تاریخ نہیں۔");
+
+  return { score: score, level: level, entropy: effEntropy, seconds: seconds,
+           checks: checks, isCommon: isCommon, length: len };
+}
+
+function formatCrackTime(sec, lang) {
+  var ur = lang === "ur";
+  if (!isFinite(sec)) return ur ? "اربوں سال سے زیادہ" : "billions of years+";
+  if (sec < 1) return ur ? "ایک سیکنڈ سے بھی کم" : "under a second";
+  if (sec < 60) return Math.round(sec) + (ur ? " سیکنڈ" : " seconds");
+  if (sec < 3600) return Math.round(sec / 60) + (ur ? " منٹ" : " minutes");
+  if (sec < 86400) return Math.round(sec / 3600) + (ur ? " گھنٹے" : " hours");
+  if (sec < 86400 * 365) return Math.round(sec / 86400) + (ur ? " دن" : " days");
+  var years = sec / (86400 * 365);
+  if (years < 1000) return Math.round(years) + (ur ? " سال" : " years");
+  if (years < 1e6) return Math.round(years / 1000) + (ur ? " ہزار سال" : " thousand years");
+  if (years < 1e9) return Math.round(years / 1e6) + (ur ? " ملین سال" : " million years");
+  return ur ? "اربوں سال سے زیادہ" : "billions of years+";
+}
+
+/* ---------- UI text ---------- */
+var LANG = "ur";
+var STR = {
+  ur: {
+    title: "🔐 پاس ورڈ کی مضبوطی جانچیں",
+    sub: "پاس ورڈ لکھیں اور فوراً دیکھیں کہ وہ کتنا مضبوط ہے — اور اسے بہتر کیسے بنائیں۔",
+    privacy: "🔒 100% مقامی (local): آپ کا پاس ورڈ اسی صفحے میں جانچا جاتا ہے۔ کچھ بھی کہیں بھیجا نہیں جاتا، کچھ محفوظ (store) نہیں ہوتا، کوئی انٹرنیٹ کنکشن استعمال نہیں ہوتا۔ پھر بھی مشورہ: اپنا اصل اہم پاس ورڈ کسی بھی ویب سائٹ پر لکھنے سے پہلے سوچیں — یہاں مثال/نیا پاس ورڈ آزمائیں۔",
+    enter: "پاس ورڈ لکھیں", show: "دکھائیں", hide: "چھپائیں",
+    kScore: "اسکور / 100", kEntropy: "اینٹروپی (bits)", kCrack: "توڑنے کا اندازاً وقت*", kLen: "لمبائی (حروف)",
+    assump: "* اندازہ اس مفروضے پر ہے کہ حملہ آور کے پاس پاس ورڈ کی فائل آ چکی ہے اور وہ طاقتور کمپیوٹر سے فی سیکنڈ 10 ارب (10¹⁰) اندازے لگا سکتا ہے (offline fast-hash حملہ)۔ اصل وقت ویب سائٹ کی حفاظت پر منحصر ہے۔",
+    checks: "جانچ کی تفصیل", tips: "مضبوط پاس ورڈ کے اصول",
+    tipItems: [
+      "لمبائی سب سے اہم ہے: کم از کم 12، بہتر 16+ حروف۔ لمبا جملہ (passphrase) یاد رکھنا بھی آسان ہوتا ہے۔",
+      "ہر اکاؤنٹ کا الگ پاس ورڈ رکھیں — ایک لیک ہو تو باقی بچ جائیں۔",
+      "نام، موبائل نمبر، پیدائش کا سال یا شہر کا نام نہ استعمال کریں۔",
+      "OTP/PIN کسی کو نہ بتائیں اور two-factor authentication (2FA) ضرور آن کریں۔",
+      "پاس ورڈ کسی کے ساتھ شیئر نہ کریں؛ پاس ورڈ مینیجر استعمال کرنا بہتر ہے۔"
+    ],
+    limit: "⚠ ایماندارانہ حد: یہ تعلیمی ڈیمو ہے۔ اینٹروپی اور توڑنے کا وقت سادہ فارمولے سے اندازہ ہے، اصل حفاظت اس سے مختلف ہو سکتی ہے۔ عام پاس ورڈز کی فہرست صرف ~200 اندراجات کی ہے (اصل فہرستیں کروڑوں کی ہوتی ہیں)، اس لیے ”فہرست میں نہیں“ کا مطلب یہ نہیں کہ پاس ورڈ محفوظ ہے۔",
+    footer: "تعلیمی و حفاظتی مقصد کے لیے — دفاعی آگاہی کا آلہ",
+    verdicts: { empty: "پاس ورڈ لکھنا شروع کریں…", veryweak: "🔴 بہت کمزور", weak: "🟠 کمزور", fair: "🟡 درمیانہ", strong: "🟢 مضبوط", excellent: "🟢 بہت مضبوط" },
+    noChecks: "جانچ یہاں نظر آئے گی۔"
+  },
+  en: {
+    title: "🔐 Password Strength Checker",
+    sub: "Type a password and instantly see how strong it is — and how to make it better.",
+    privacy: "🔒 100% local: your password is checked inside this page only. Nothing is sent anywhere, nothing is stored, and no internet connection is used. Still, think before typing a real important password into any website — try a sample or a new password here.",
+    enter: "Enter a password", show: "Show", hide: "Hide",
+    kScore: "Score / 100", kEntropy: "Entropy (bits)", kCrack: "Estimated crack time*", kLen: "Length (chars)",
+    assump: "* Estimate assumes the attacker already has the password file and can try 10 billion (10¹⁰) guesses per second with powerful hardware (offline fast-hash attack). Real time depends on how the website protects passwords.",
+    checks: "Check details", tips: "Rules for a strong password",
+    tipItems: [
+      "Length matters most: at least 12 characters, 16+ is better. A long passphrase is also easier to remember.",
+      "Use a different password for every account — if one leaks, the rest stay safe.",
+      "Do not use your name, mobile number, birth year or city.",
+      "Never share OTP/PIN with anyone, and turn on two-factor authentication (2FA).",
+      "Do not share passwords with anyone; a password manager is a safer choice."
+    ],
+    limit: "⚠ Honest limit: this is an educational demo. Entropy and crack time are simple-formula estimates; real protection can differ. The common-password list has only ~200 entries (real lists have millions), so \"not in the list\" does not prove a password is safe.",
+    footer: "For education and safety awareness — a defensive tool",
+    verdicts: { empty: "Start typing a password…", veryweak: "🔴 Very weak", weak: "🟠 Weak", fair: "🟡 Fair", strong: "🟢 Strong", excellent: "🟢 Excellent" },
+    noChecks: "Checks will appear here."
+  }
+};
+
+function setLang(lang) {
+  LANG = lang;
+  var s = STR[lang];
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === "ur" ? "rtl" : "ltr";
+  document.getElementById("btn-ur").classList.toggle("active", lang === "ur");
+  document.getElementById("btn-en").classList.toggle("active", lang === "en");
+  document.getElementById("t-title").textContent = s.title;
+  document.getElementById("t-sub").textContent = s.sub;
+  document.getElementById("t-privacy").textContent = s.privacy;
+  document.getElementById("t-enter").textContent = s.enter;
+  document.getElementById("t-k-score").textContent = s.kScore;
+  document.getElementById("t-k-entropy").textContent = s.kEntropy;
+  document.getElementById("t-k-crack").textContent = s.kCrack;
+  document.getElementById("t-k-len").textContent = s.kLen;
+  document.getElementById("t-assump").textContent = s.assump;
+  document.getElementById("t-checks").textContent = s.checks;
+  document.getElementById("t-tips").textContent = s.tips;
+  document.getElementById("t-limit").textContent = s.limit;
+  document.getElementById("t-footer").textContent = s.footer;
+  document.getElementById("tipsList").innerHTML =
+    s.tipItems.map(function (x) { return "<li>" + x + "</li>"; }).join("");
+  var pw = document.getElementById("pw");
+  document.getElementById("t-toggle").textContent = pw.type === "password" ? s.show : s.hide;
+  runCheck();
+}
+
+function toggleShow() {
+  var pw = document.getElementById("pw");
+  pw.type = pw.type === "password" ? "text" : "password";
+  document.getElementById("t-toggle").textContent =
+    pw.type === "password" ? STR[LANG].show : STR[LANG].hide;
+  pw.focus();
+}
+
+function runCheck() {
+  var pw = document.getElementById("pw").value;
+  var r = analyzePassword(pw);
+  var s = STR[LANG];
+  var colors = { empty: "#475569", veryweak: "#ef4444", weak: "#f97316", fair: "#eab308", strong: "#22c55e", excellent: "#16a34a" };
+  var fill = document.getElementById("meterFill");
+  fill.style.width = r.score + "%";
+  fill.style.background = colors[r.level];
+  var v = document.getElementById("verdict");
+  v.textContent = s.verdicts[r.level];
+  v.style.color = colors[r.level];
+  document.getElementById("stScore").textContent = pw ? r.score : "–";
+  document.getElementById("stEntropy").textContent = pw ? r.entropy : "–";
+  document.getElementById("stCrack").textContent = pw ? formatCrackTime(r.seconds, LANG) : "–";
+  document.getElementById("stLen").textContent = pw ? r.length : "–";
+  var ul = document.getElementById("checks");
+  if (!r.checks.length) { ul.innerHTML = "<li>" + s.noChecks + "</li>"; return; }
+  ul.innerHTML = r.checks.map(function (c) {
+    var mark = c.ok ? "<span class='good'>✓</span> " : "<span class='bad'>✗</span> ";
+    return "<li>" + mark + (LANG === "ur" ? c.ur : c.en) + "</li>";
+  }).join("");
+}
+
+if (typeof document !== "undefined") setLang("ur");
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { analyzePassword: analyzePassword, formatCrackTime: formatCrackTime, COMMON: COMMON };
+}
+</script>
+</body>
+</html>
